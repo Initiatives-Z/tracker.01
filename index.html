@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tracker · Initiatives-Z</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='2.6' y='10.6' width='4.8' height='4.8' rx='1.4' fill='%231F2E7A'/><rect x='7.1' y='15.1' width='4.8' height='4.8' rx='1.4' fill='%231F2E7A'/><rect x='10.3' y='11.9' width='4.8' height='4.8' rx='1.4' fill='%234F8A2E'/><rect x='13.4' y='8.8' width='4.8' height='4.8' rx='1.4' fill='%234F8A2E'/><rect x='16.6' y='5.6' width='4.8' height='4.8' rx='1.4' fill='%234F8A2E'/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/xlsx.full.min.js"></script>
+</head>
+<body>
+
+<div id="auth" class="authwrap hide">
+  <div class="authcard">
+    <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="10.6" width="4.8" height="4.8" rx="1.4"/><rect x="7.1" y="15.1" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="10.3" y="11.9" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="13.4" y="8.8" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="16.6" y="5.6" width="4.8" height="4.8" rx="1.4"/></svg>
+      <span>Tracker</span><small>Initiatives-Z</small></div>
+    <h1 id="authTitle">Sign in</h1>
+    <p class="muted sm" id="authSub">Use the username and passphrase your administrator gave you.</p>
+    <form id="authForm" autocomplete="on">
+      <label class="f" id="userRow">Username<input id="aUser" autocomplete="username"></label>
+      <label class="f" id="passRow">Passphrase<input id="aPass" type="password" autocomplete="current-password" placeholder="word-word-word-…"></label>
+      <label class="f hide" id="tokRow">GitHub access token<input id="aTok" type="password" autocomplete="current-password" placeholder="github_pat_…"></label>
+      <div class="err" id="aErr"></div>
+      <button class="btn pri" id="aBtn" type="submit">Sign in</button>
+    </form>
+    <p class="authalt"><button class="linkbtn" id="toAdmin" type="button">Administrator sign-in</button></p>
+    <p class="lockline"><span aria-hidden="true">&#128274;</span> Access is limited to the Initiatives-Z team. Your passphrase unlocks the data store for this browser only.</p>
+  </div>
+</div>
+
+<div id="pending" class="authwrap hide">
+  <div class="authcard">
+    <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="10.6" width="4.8" height="4.8" rx="1.4"/><rect x="7.1" y="15.1" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="10.3" y="11.9" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="13.4" y="8.8" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="16.6" y="5.6" width="4.8" height="4.8" rx="1.4"/></svg>
+      <span>Tracker</span></div>
+    <h1>Almost there</h1>
+    <p class="muted" id="pendingMsg">Your account is waiting for an administrator to approve it and link it to your team name.</p>
+    <button class="btn" id="pendingOut" style="width:100%;margin-top:14px">Sign out</button>
+  </div>
+</div>
+
+<div id="shell" class="hide">
+  <header><div class="bar">
+    <div class="brand"><svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.6" y="10.6" width="4.8" height="4.8" rx="1.4"/><rect x="7.1" y="15.1" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="10.3" y="11.9" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="13.4" y="8.8" width="4.8" height="4.8" rx="1.4"/><rect class="g" x="16.6" y="5.6" width="4.8" height="4.8" rx="1.4"/></svg>
+      <span>Tracker</span><small>Initiatives-Z</small></div>
+    <nav id="nav"></nav>
+    <div class="me">
+      <span class="sync" id="sync"></span>
+      <span id="meName"></span>
+      <span class="role" id="meRole"></span>
+      <button class="btn sm" id="signOut">Sign out</button>
+    </div>
+  </div></header>
+  <main id="app"></main>
+</div>
+
+<div class="toast" id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
