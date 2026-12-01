@@ -11,7 +11,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const S = { profile: null, started: false };
 
-const cfg = () => (DB.db() && DB.db().cfg) || { team: [], resIds: {}, bllStart: M.monday(M.today()), bllWeeks: 34 };
+export const DEFAULT_INTERNAL = ["Team meeting", "Training", "Self learning", "People development plan",
+  "Hardware or IT issue", "Recruitment", "Internal project", "Admin", "Leave"];
+const cfg = () => (DB.db() && DB.db().cfg) || { team: [], resIds: {}, internalTasks: DEFAULT_INTERNAL.slice(), bllStart: M.monday(M.today()), bllWeeks: 34 };
 const engs = () => (DB.db() && DB.db().engagements) || {};
 const ents = () => (DB.db() && DB.db().entries) || {};
 const usersOf = () => (DB.db() && DB.db().users) || {};
@@ -58,7 +60,8 @@ async function boot() {
   try { await DB.load(); } catch (e) { A.signOut(); showAuth(e.message); return; }
   const w = A.me();
   const d = DB.db();
-  if (!d.cfg) d.cfg = { team: [], resIds: {}, bllStart: M.monday(M.today()), bllWeeks: 34 };
+  if (!d.cfg) d.cfg = { team: [], resIds: {}, internalTasks: DEFAULT_INTERNAL.slice(), bllStart: M.monday(M.today()), bllWeeks: 34 };
+  if (!d.cfg.internalTasks || !d.cfg.internalTasks.length) d.cfg.internalTasks = DEFAULT_INTERNAL.slice();
 
   let rec = d.users[w.id];
   if (!rec && w.isAdminToken) {
@@ -78,7 +81,7 @@ async function boot() {
   $("meRole").className = "role" + (isAdmin() ? " admin" : "");
   if (!S.started) {
     S.started = true;
-    DB.watch({ saving: t => setSync(t), error: m => toast(m), reload: () => route() });
+    DB.watch({ saving: t => setSync(t), error: m => toast(m), reload: () => route(), hold: typing });
     window.addEventListener("hashchange", route);
   }
   setSync(); route();
@@ -100,8 +103,18 @@ const tabs = () => TABS.filter(t => t[2] === "all" || isAdmin());
 const U = { from: M.monday(M.today()), to: M.addDays(M.monday(M.today()), 4),
             person: "__all", week: M.saturday(M.today()), rpType: "analysis" };
 
+const typing = () => {
+  const a = document.activeElement;
+  return !!(a && a.closest && a.closest("#app") && /INPUT|SELECT|TEXTAREA/.test(a.tagName));
+};
+let pendingRedraw = false;
+document.addEventListener("focusout", () => setTimeout(() => {
+  if (pendingRedraw && !typing()) { pendingRedraw = false; route(); }
+}, 80));
+
 function route() {
   if (!S.profile || !S.profile.active) return;
+  if (typing()) { pendingRedraw = true; return; }      // keep what is being typed
   const parts = (location.hash || "#/dash").slice(2).split("/");
   let view = parts[0] || "dash", id = parts[1] || "";
   if (view !== "a" && view !== "new" && !tabs().some(t => t[0] === view)) view = "dash";
@@ -369,7 +382,9 @@ function vAlloc() {
     const est = M.sum(r, "est"), act = M.sum(r, "act");
     const lines = [];
     avail.forEach(a => {
-      const sts = a.id === "INTERNAL" ? [{ id: "_", title: "Internal time" }] : M.steps(a, M.today());
+      const sts = a.id === "INTERNAL"
+        ? (cfg().internalTasks || DEFAULT_INTERNAL).map(t => ({ id: "i-" + t.toLowerCase().replace(/[^a-z0-9]+/g, "-"), title: t }))
+        : M.steps(a, M.today());
       const used = r.filter(e => e.aid === a.id);
       const ids = new Set(sts.map(s => s.id));
       used.forEach(e => { if (!ids.has(e.stepId)) { ids.add(e.stepId); sts.push({ id: e.stepId, title: e.task || "Other" }); } });
@@ -596,10 +611,21 @@ function vSetup() {
     </tbody></table></div>
     <p style="margin:12px 0 0"><button class="btn" data-act="addTeam">+ Add person</button></p>
   </div>
-  <h2>Internal time</h2>
+  <h2>Internal activities</h2>
   <div class="card">
-    <p class="muted" style="margin:0 0 10px">A non-billable assignment everyone can book against, so internal effort shows separately in Team Metrics.</p>
-    ${engs()["INTERNAL"] ? pill("ok", "Set up") : `<button class="btn go" data-act="mkInternal">Create internal assignment</button>`}
+    <p class="muted" style="margin:0 0 10px">Where out-of-project hours go — meetings, training, self learning, hardware issues,
+      development plans and so on. These are non-billable and show as a separate slice in Team Metrics.</p>
+    ${engs()["INTERNAL"] ? pill("ok", "Internal time is set up")
+      : `<button class="btn go" data-act="mkInternal">Turn on internal time</button>`}
+    ${engs()["INTERNAL"] ? `
+    <div class="scroll" style="border:0;margin-top:12px"><table><thead><tr><th>Activity</th><th></th></tr></thead><tbody>
+      ${(c.internalTasks || []).map((t, i) => `<tr>
+        <td><input data-itask="${i}" value="${esc(t)}" style="width:280px"></td>
+        <td><button class="btn sm" data-act="delITask" data-i="${i}">Remove</button></td></tr>`).join("")
+        || `<tr><td colspan="2" class="muted">No activities yet.</td></tr>`}
+    </tbody></table></div>
+    <p style="margin:12px 0 0"><button class="btn" data-act="addITask">+ Add activity</button></p>
+    <p class="note">Each activity becomes a row on everyone's Allocation under Internal.</p>` : ""}
   </div>
   <h2>BLL weeks</h2>
   <div class="controls">
@@ -726,8 +752,15 @@ $("app").addEventListener("input", e => {
     if (c.resIds && c.resIds[old] !== undefined && nw !== old) { c.resIds[nw] = c.resIds[old]; delete c.resIds[old]; }
     DB.queue("cfg", x => { x.cfg = c; }); return; }
   if (d.rid !== undefined) { const c = cfg(); (c.resIds ??= {})[d.rid] = t.value.trim(); DB.queue("cfg", x => { x.cfg = c; }); return; }
-  if (d.ac !== undefined) { const a = engs()[d.id]; if (!a) return;
-    (a.access ??= {})[d.ac] = t.value; DB.queue("a" + d.id, x => { x.engagements[d.id] = a; }); return; }
+  if (d.itask !== undefined) { const c = cfg(); (c.internalTasks ??= [])[+d.itask] = t.value;
+    const i = +d.itask, v = t.value;
+    DB.queue("itask" + i, x => { (x.cfg.internalTasks ??= [])[i] = v; }); return; }
+  if (d.ac !== undefined) {
+    const a = engs()[d.id]; if (!a) return;
+    (a.access ??= {})[d.ac] = t.value;
+    const id = d.id, k = d.ac, v = t.value;
+    DB.queue("ac" + id + k, x => { const y = x.engagements[id]; if (y) (y.access ??= {})[k] = v; });
+    return; }
 });
 
 $("app").addEventListener("change", async e => {
@@ -830,9 +863,18 @@ $("app").addEventListener("click", async e => {
   if (act === "delTeam") { const c = cfg(); const n = c.team[+b.dataset.i];
     if (!confirm(`Remove ${n}? Their recorded hours stay.`)) return;
     c.team.splice(+b.dataset.i, 1); await DB.saveNow(x => { x.cfg = c; }, "remove team member"); return route(); }
+  if (act === "addITask") { const c = cfg(); (c.internalTasks ??= []).push("New activity");
+    await DB.saveNow(x => { x.cfg.internalTasks = c.internalTasks; }, "add internal activity"); return route(); }
+  if (act === "delITask") { const c = cfg(); const n = (c.internalTasks || [])[+b.dataset.i];
+    if (!confirm(`Remove "${n}"? Hours already booked to it stay.`)) return;
+    c.internalTasks.splice(+b.dataset.i, 1);
+    await DB.saveNow(x => { x.cfg.internalTasks = c.internalTasks; }, "remove internal activity"); return route(); }
   if (act === "mkInternal") {
     const a2 = { id: "INTERNAL", aid: "INTERNAL", client: "Internal", pkg: "", person: "", billable: false, plannedH: 0, aStart: M.today(), done: {} };
-    await DB.saveNow(x => { x.engagements.INTERNAL = a2; }, "create internal assignment"); toast("Internal assignment created"); return route();
+    await DB.saveNow(x => { x.engagements.INTERNAL = a2;
+      if (!x.cfg.internalTasks || !x.cfg.internalTasks.length) x.cfg.internalTasks = DEFAULT_INTERNAL.slice(); },
+      "turn on internal time");
+    toast("Internal time is on — everyone can now book these activities"); return route();
   }
   if (act === "delAsg") {
     const id = b.dataset.id;
