@@ -6,7 +6,7 @@ import { GH } from "./config.js";
 import { token, me } from "./auth.js";
 
 const API = "https://api.github.com";
-let cache = null, sha = null, dirty = new Map(), timer = null, listeners = {};
+let cache = null, sha = null, dirty = new Map(), timer = null, listeners = {}, busy = 0;
 
 export const db = () => cache;
 export const blank = () => ({ cfg: null, engagements: {}, entries: {}, users: {}, sharedToken: "" });
@@ -18,7 +18,10 @@ async function gh(path, opt = {}) {
   if (r.status === 401) { const e = new Error("Your sign-in has expired. Sign in again."); e.status = 401; throw e; }
   if (r.status === 403 && r.headers.get("x-ratelimit-remaining") === "0") throw new Error("GitHub rate limit reached. Wait a few minutes.");
   if (r.status === 404) { const e = new Error("Not found — check config.js and that your token was approved."); e.status = 404; throw e; }
-  if (!r.ok) { let m = "GitHub error " + r.status; try { m = (await r.json()).message || m; } catch (e) {} throw new Error(m); }
+  if (!r.ok) {
+    let m = "GitHub error " + r.status; try { m = (await r.json()).message || m; } catch (e) {}
+    const e = new Error(m); e.status = r.status; throw e;                 // status must survive
+  }
   return r.status === 204 ? null : r.json();
 }
 
@@ -54,6 +57,8 @@ export async function load() {
 
 /* Apply, then commit. On a clash, re-read and re-apply so nothing is lost. */
 async function commit(apply, message) {
+  busy++;
+  try {
   for (let i = 0; i < 5; i++) {
     const f = await fetchDb();
     apply(f.data);
@@ -63,12 +68,15 @@ async function commit(apply, message) {
       const res = await gh(`/repos/${GH.owner}/${GH.repo}/contents/${GH.path}`, { method: "PUT", body: JSON.stringify(body) });
       cache = f.data; sha = res.content.sha; return cache;
     } catch (e) {
-      if (/409|422/.test(String(e.status || e.message))) { await new Promise(r => setTimeout(r, 300 + i * 400)); continue; }
+      const clash = e.status === 409 || e.status === 422 || /does not match|is at|conflict/i.test(e.message || "");
+      if (clash) { await new Promise(r => setTimeout(r, 250 + i * 350)); continue; }
       throw e;
     }
   }
-  throw new Error("Could not save — too many people editing at once. Try again.");
+    throw new Error("Could not save — too many people editing at once. Try again.");
+  } finally { busy--; }
 }
+export const isBusy = () => busy > 0 || dirty.size > 0;
 
 const who = () => { const w = me(); return w ? (w.name || w.login || "user") : "user"; };
 
@@ -100,7 +108,8 @@ export async function saveNow(apply, message) {
 export function watch(handlers) {
   listeners = handlers || {};
   setInterval(async () => {
-    if (dirty.size || !token()) return;
+    if (dirty.size || busy || !token()) return;
+    if (listeners.hold && listeners.hold()) return;      // user is mid-edit
     try {
       const s = await currentSha();
       if (s && s !== sha) { const f = await fetchDb(); cache = f.data; sha = f.sha; listeners.reload && listeners.reload(); }
